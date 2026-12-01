@@ -6,11 +6,35 @@ import {
   countryLabel,
   deltaTone,
   formatDelta,
+  formatPct,
   formatValue,
   gameDateToYear,
   LOWER_IS_BETTER,
+  pctChange,
   RANK_METRICS,
 } from "./format";
+
+describe("pctChange", () => {
+  it("is the delta relative to the start", () => {
+    expect(pctChange(200, 50)).toBe(25);
+    expect(pctChange(200, -100)).toBe(-50);
+  });
+  it("keeps the delta's sign for negative bases", () => expect(pctChange(-100, 50)).toBe(50));
+  it("is null without a base or a delta", () => {
+    expect(pctChange(0, 10)).toBeNull();
+    expect(pctChange(null, 10)).toBeNull();
+    expect(pctChange(10, null)).toBeNull();
+  });
+});
+
+describe("formatPct", () => {
+  it("signs and rounds to one decimal", () => {
+    expect(formatPct(12.345)).toBe("+12,3 %");
+    expect(formatPct(-4)).toBe("-4 %");
+    expect(formatPct(0)).toBe("0 %");
+  });
+  it("handles missing values", () => expect(formatPct(null)).toBe("–"));
+});
 
 describe("gameDateToYear", () => {
   it("maps Jan 1 to the integer year", () => expect(gameDateToYear("1367.1.1")).toBe(1367));

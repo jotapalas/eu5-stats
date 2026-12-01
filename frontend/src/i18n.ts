@@ -67,5 +67,7 @@ export const STATUS_LABELS_PLURAL: Record<string, string> = {
 export const THEME_LABELS = { dark: "Modo oscuro", light: "Modo claro" };
 
 export const VASSAL_SCOPE_LABELS = { none: "No", direct: "Directos", all: "Todos" } as const;
+/** Session summary: absolute change or percentage of the starting value. */
+export const CHANGE_MODE_LABELS = { abs: "Absoluto", pct: "%" } as const;
 /** Suffix for chart titles when vassals are included. */
 export const VASSAL_SCOPE_SUFFIX = { none: "", direct: " (+ vasallos directos)", all: " (+ todos los vasallos)" } as const;
