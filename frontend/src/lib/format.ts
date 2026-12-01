@@ -30,6 +30,22 @@ export function formatDelta(v: number | null | undefined): string {
   return (v > 0 ? "+" : "") + formatValue(v);
 }
 
+/**
+ * Change relative to the starting value, in percent. Null without a base (start 0 or missing); the base is
+ * taken in absolute value so the sign follows the delta for negative metrics (e.g. balance).
+ */
+export function pctChange(start: number | null | undefined, delta: number | null | undefined): number | null {
+  if (start === null || start === undefined || delta === null || delta === undefined || start === 0) return null;
+  return (delta / Math.abs(start)) * 100;
+}
+
+const pct = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
+
+export function formatPct(v: number | null | undefined): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return "–";
+  return (v > 0 ? "+" : "") + pct.format(v) + " %";
+}
+
 /** Metrics where a lower value is better (used to colour deltas and default sort order). */
 export const LOWER_IS_BETTER = new Set(["score_place", "great_power_rank", "inflation", "war_exhaustion"]);
 

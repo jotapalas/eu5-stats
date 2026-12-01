@@ -4,10 +4,10 @@ import { useNavigate, useParams } from "react-router-dom";
 
 import { useDeleteSession, useMetrics, useReprocessSave, useSession, useSessionSummary } from "../api/hooks";
 import { MetricPicker, VassalScopePicker } from "../components/pickers";
-import { ErrorBox, PageTitle, Spinner, StatusBadge } from "../components/ui";
+import { ErrorBox, PageTitle, Segmented, Spinner, StatusBadge } from "../components/ui";
 import { Swatch } from "../components/ui-swatch";
-import { metricLabel, VASSAL_SCOPE_SUFFIX } from "../i18n";
-import { countryLabel, deltaTone, formatDelta, formatValue, LOWER_IS_BETTER } from "../lib/format";
+import { CHANGE_MODE_LABELS, metricLabel, VASSAL_SCOPE_SUFFIX } from "../i18n";
+import { countryLabel, deltaTone, formatDelta, formatPct, formatValue, LOWER_IS_BETTER, pctChange } from "../lib/format";
 import { READONLY } from "../lib/mode";
 import { hasVassalVariant, resolveMetric, useVassalScope } from "../lib/vassals";
 import { useCampaignCtx } from "./CampaignLayout";
@@ -101,6 +101,9 @@ export function SessionDetail() {
   );
 }
 
+type ChangeMode = keyof typeof CHANGE_MODE_LABELS;
+const CHANGE_MODES: ChangeMode[] = ["abs", "pct"];
+
 function Summary({ sid }: { sid: number }) {
   const { id, color, players } = useCampaignCtx();
   const { data, error, isLoading } = useSessionSummary(id, sid);
@@ -111,18 +114,28 @@ function Summary({ sid }: { sid: number }) {
   const scope = hasVassals ? scopeParam : "none";
   const effective = resolveMetric(metrics?.vassal_metrics, metric, scope);
 
+  const [mode, setMode] = useState<ChangeMode>("abs");
+
   const rows = useMemo(() => {
     const lower = LOWER_IS_BETTER.has(metric);
     return Object.entries(data?.countries ?? {})
-      .map(([tag, ms]) => ({ tag, ...(ms[effective] ?? { start: null, end: null, delta: null }) }))
-      .sort((a, b) => ((b.delta ?? -Infinity) - (a.delta ?? -Infinity)) * (lower ? -1 : 1));
-  }, [data, metric, effective]);
+      .map(([tag, ms]) => {
+        const m = ms[effective] ?? { start: null, end: null, delta: null };
+        const pct = pctChange(m.start, m.delta);
+        return { tag, ...m, pct, change: mode === "pct" ? pct : m.delta };
+      })
+      // Rows without a value (e.g. no base for a percentage) go last in either direction.
+      .sort((a, b) => {
+        if (a.change === null || b.change === null) return (a.change === null ? 1 : 0) - (b.change === null ? 1 : 0);
+        return (b.change - a.change) * (lower ? -1 : 1);
+      });
+  }, [data, metric, effective, mode]);
 
   if (isLoading || !metrics) return <Spinner />;
   if (error) return <ErrorBox error={error} />;
   if (!data?.first_date) return null;
 
-  const maxAbs = Math.max(...rows.map((r) => Math.abs(r.delta ?? 0)), 0) || 1;
+  const maxAbs = Math.max(...rows.map((r) => Math.abs(r.change ?? 0)), 0) || 1;
 
   return (
     <div className="card">
@@ -131,6 +144,11 @@ function Summary({ sid }: { sid: number }) {
           Cambios en la sesión <span className="text-sm font-normal muted">{data.first_date} - {data.last_date}</span>
         </h3>
         <div className="flex flex-wrap items-center gap-3">
+          <Segmented
+            value={mode}
+            onChange={setMode}
+            options={CHANGE_MODES.map((m) => ({ value: m, label: CHANGE_MODE_LABELS[m] }))}
+          />
           {hasVassals && <VassalScopePicker value={scope} onChange={setScope} />}
           <MetricPicker metrics={metrics.metrics} value={metric} onChange={setMetric} />
         </div>
@@ -147,8 +165,8 @@ function Summary({ sid }: { sid: number }) {
         </thead>
         <tbody>
           {rows.map((r) => {
-            const tone = deltaTone(metric, r.delta);
-            const width = `${(Math.abs(r.delta ?? 0) / maxAbs) * 50}%`;
+            const tone = deltaTone(metric, r.change);
+            const width = `${(Math.abs(r.change ?? 0) / maxAbs) * 50}%`;
             return (
               <tr key={r.tag}>
                 <td>
@@ -159,17 +177,20 @@ function Summary({ sid }: { sid: number }) {
                 </td>
                 <td className="num">{formatValue(r.start)}</td>
                 <td className="num">{formatValue(r.end)}</td>
-                <td className={`num font-medium ${tone === "good" ? "text-emerald-700 dark:text-emerald-400" : tone === "bad" ? "text-red-700 dark:text-red-400" : ""}`}>
-                  {formatDelta(r.delta)}
+                <td
+                  className={`num font-medium ${tone === "good" ? "text-emerald-700 dark:text-emerald-400" : tone === "bad" ? "text-red-700 dark:text-red-400" : ""}`}
+                  title={mode === "pct" ? formatDelta(r.delta) : formatPct(r.pct)}
+                >
+                  {mode === "pct" ? formatPct(r.pct) : formatDelta(r.delta)}
                 </td>
                 <td>
                   {/* Diverging bar around a neutral centre line. */}
                   <div className="relative h-3">
                     <div className="absolute left-1/2 top-0 h-full w-px bg-slate-300 dark:bg-slate-700" />
-                    {!!r.delta && (
+                    {!!r.change && (
                       <div
                         className={`absolute top-0.5 h-2 rounded-sm ${tone === "good" ? "bg-emerald-500" : "bg-red-500"}`}
-                        style={r.delta > 0 ? { left: "50%", width } : { right: "50%", width }}
+                        style={r.change > 0 ? { left: "50%", width } : { right: "50%", width }}
                       />
                     )}
                   </div>
@@ -179,7 +200,9 @@ function Summary({ sid }: { sid: number }) {
           })}
         </tbody>
       </table>
-      <p className="mt-2 text-xs muted">{metricLabel(metric)}{VASSAL_SCOPE_SUFFIX[scope]}: primero frente a último save procesado de la sesión.</p>
+      <p className="mt-2 text-xs muted">{metricLabel(metric)}{VASSAL_SCOPE_SUFFIX[scope]}: primero frente a último save procesado de la sesión
+        {mode === "pct" && "; porcentaje sobre el valor inicial"}.
+      </p>
     </div>
   );
 }

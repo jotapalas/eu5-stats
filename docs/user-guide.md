@@ -66,7 +66,9 @@ The list of sessions with the real date they were played, the in-game dates they
 Open one to see:
 
 - its saves and their status (**En cola**, **Procesando**, **Procesado**, **Error**, **Duplicada**),
-- a table with every country's value at the start and end of the session and the change.
+- a table with every country's value at the start and end of the session and the change. **Absoluto / %**
+  switches the change between the raw difference and the percentage of the starting value, to see who grew
+  most relative to their size. Countries starting at 0 have no percentage and go last.
 
 ## Who counts as a "country"
 
