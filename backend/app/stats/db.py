@@ -637,6 +637,15 @@ class Store:
             if not saves:
                 return out
             first, last = saves[0], saves[-1]
+            # Start from the previous session's last save so the gap between sessions is not lost. A save of
+            # another session at the same date (overlap) means this one already starts there. Plain `saves`,
+            # not EFFECTIVE_SAVES: at an overlapping date the effective save may be this session's own.
+            prev = db.execute(
+                "SELECT id, game_date, game_hours FROM saves WHERE campaign_id = ? AND status = 'done' "
+                "AND session_id != ? AND game_hours <= ? ORDER BY game_hours DESC, id DESC LIMIT 1",
+                (session["campaign_id"], session_id, first["game_hours"])).fetchone()
+            if prev and prev["game_hours"] < first["game_hours"]:
+                first = prev
             out["first_date"], out["last_date"] = first["game_date"], last["game_date"]
 
             def load(save_id):

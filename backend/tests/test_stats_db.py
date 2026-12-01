@@ -67,6 +67,10 @@ def test_series_summary_and_overlap(store):
     summary = store.session_summary(s1)
     assert (summary["first_date"], summary["last_date"]) == ("1337.1.1", "1338.1.1")
     assert summary["countries"]["GBR"]["gold"] == {"start": 10, "end": 30, "delta": 20}
+    # Overlapping sessions: s2 already starts at s1's last date, so it uses its own first save.
+    summary = store.session_summary(s2)
+    assert (summary["first_date"], summary["last_date"]) == ("1338.1.1", "1339.1.1")
+    assert summary["countries"]["GBR"]["gold"] == {"start": 31, "end": 50, "delta": 19}
 
     latest = store.latest_snapshots(cid)
     assert latest["GBR"] == {"date": "1339.1.1", "tag": "GBR", "country_id": 1, "players": ["Ana"],
@@ -83,6 +87,24 @@ def test_series_summary_and_overlap(store):
 
     sessions = store.list_sessions(cid)
     assert [(s["first_date"], s["last_date"]) for s in sessions] == [("1337.1.1", "1338.1.1"), ("1338.1.1", "1339.1.1")]
+
+
+def test_summary_starts_at_previous_session(store):
+    cid = store.create_campaign("C", None)["id"]
+    s1 = store.create_session(cid, "s1", None, None)
+    add(store, s1, "a", stats(1337, {"ENG": (["Ana"], {"gold": 10})}))
+    add(store, s1, "b", stats(1338, {"ENG": (["Ana"], {"gold": 20})}))
+    s2 = store.create_session(cid, "s2", None, None)
+    add(store, s2, "c", stats(1339, {"ENG": (["Ana"], {"gold": 25}), "FRA": (["Bo"], {"gold": 3})}))
+    add(store, s2, "d", stats(1340, {"ENG": (["Ana"], {"gold": 40}), "FRA": (["Bo"], {"gold": 7})}))
+
+    summary = store.session_summary(s2)
+    assert (summary["first_date"], summary["last_date"]) == ("1338.1.1", "1340.1.1")
+    assert summary["countries"]["ENG"]["gold"] == {"start": 20, "end": 40, "delta": 20}
+    assert summary["countries"]["FRA"]["gold"] == {"start": None, "end": 7, "delta": None}
+    assert summary["players"] == {"ENG": ["Ana"], "FRA": ["Bo"]}
+    # The first session has nothing before it.
+    assert store.session_summary(s1)["first_date"] == "1337.1.1"
 
 
 def test_coop_players(store):

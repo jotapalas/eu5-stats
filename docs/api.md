@@ -91,7 +91,9 @@ has the full TypeScript types.
 {"metric": "gold", "points": {"ENG": [["1367.1.1", 295.30505]]}}
 ```
 
-`GET /sessions/1/summary`
+`GET /sessions/1/summary`: `start` (and `first_date`) is the last save of the previous session (the latest
+campaign save dated before this session's first one), so no time between sessions is lost; the first
+session, or one overlapping the previous session's last date, starts at its own first save.
 
 ```json
 {
